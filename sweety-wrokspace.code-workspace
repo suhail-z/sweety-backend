@@ -1,0 +1,18 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"name": "sweety-ui",
+			"path": "../sweety-ui"
+		},
+		{
+			"path": "../../../codingroof/Biometric_system/DeviceHubfrontend"
+		},
+		{
+			"path": "../../../codingroof/Biometric_system/DeviceHub"
+		}
+	],
+	"settings": {}
+}
