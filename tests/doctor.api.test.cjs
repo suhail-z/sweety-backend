@@ -144,3 +144,58 @@ test('signup requires profile fields, normalizes identifiers and always creates 
   const missing = await signIn(request(api), 'missing@example.com', 'wrong').expect(401);
   assert.deepEqual(wrong.body, missing.body);
 });
+
+test('login checks Origin and establishes a cookie session', async () => {
+  const agent = request.agent(api);
+  const credentials = { identifier: 'patient02@example.com', password: 'Patient@123' };
+  await agent.post('/api/auth/login').send(credentials).expect(403);
+  await agent.post('/api/auth/login').set('Origin', 'http://localhost:3001').send(credentials).expect(403);
+  await agent.get('/api/auth/me').expect(401);
+  const { body } = await signIn(agent, credentials.identifier, credentials.password).expect(200);
+  assert.equal(body.user.email, credentials.identifier);
+  assert.deepEqual((await agent.get('/api/auth/me').expect(200)).body.user, body.user);
+});
+
+test('five failed logins lock an account until the lock expires', async () => {
+  const email = 'patient03@example.com';
+  const agent = request.agent(api);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await signIn(agent, email, 'wrong').expect(401);
+  }
+  await signIn(agent, email, 'Patient@123').expect(401);
+  await agent.get('/api/auth/me').expect(401);
+  const { rows: [locked] } = await pool.query(
+    'SELECT failed_login_attempts, locked_until > now() AS locked FROM users WHERE email = $1',
+    [email],
+  );
+  assert.deepEqual(locked, { failed_login_attempts: 5, locked: true });
+  await pool.query("UPDATE users SET locked_until = now() - interval '1 second' WHERE email = $1", [email]);
+  await signIn(agent, email, 'Patient@123').expect(200);
+  const { rows: [unlocked] } = await pool.query(
+    'SELECT failed_login_attempts, locked_until FROM users WHERE email = $1',
+    [email],
+  );
+  assert.deepEqual(unlocked, { failed_login_attempts: 0, locked_until: null });
+});
+
+test('refresh rotates cookies and replay outside the grace period revokes the session', async () => {
+  const agent = request.agent(api);
+  const refresh = (client) => client.post('/api/auth/refresh').set('Origin', origin);
+  const refreshCookie = response => response.headers['set-cookie']
+    .find(cookie => cookie.startsWith('sweety_refresh=')).split(';')[0];
+  await refresh(request(api)).expect(401);
+  const login = await signIn(agent, 'patient04@example.com', 'Patient@123').expect(200);
+  const previous = refreshCookie(login);
+  const rotated = await refresh(agent).expect(200);
+  assert.notEqual(refreshCookie(rotated), previous);
+  assert.deepEqual(rotated.body.user, login.body.user);
+  await refresh(request(api)).set('Cookie', previous).expect(409);
+  await agent.get('/api/auth/me').expect(200);
+  await pool.query(`
+    UPDATE auth_refresh_tokens SET rotated_at = now() - interval '1 minute'
+    WHERE rotated_at IS NOT NULL AND session_id IN (SELECT id FROM auth_sessions WHERE user_id = $1)
+  `, [login.body.user.id]);
+  await refresh(request(api)).set('Cookie', previous).expect(401);
+  await refresh(agent).expect(401);
+  await agent.get('/api/auth/me').expect(401);
+});

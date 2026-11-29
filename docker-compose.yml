@@ -30,13 +30,14 @@ services:
     ports:
       - "${API_HOST_PORT:-4000}:4000"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/').then(response => process.exit(response.status === 404 ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(response => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 5s
       timeout: 3s
       retries: 10
 
   client:
-    build: ../sweety-ui
+    build:
+      context: ${UI_CONTEXT:-https://github.com/suhail-z/sweety-ui.git#raj_workings}
     environment:
       API_BACKEND_URL: http://server:4000
     depends_on:

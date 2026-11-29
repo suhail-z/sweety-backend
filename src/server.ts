@@ -27,6 +27,7 @@ if (config.development) {
     next();
   });
 }
+app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRoutes(pool, config));
 app.use('/api/glucose-readings', glucoseReadingsRoutes(pool, config));
 app.use('/api/doctor', doctorRoutes(pool, config.jwtSecret));

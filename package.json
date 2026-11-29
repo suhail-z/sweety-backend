@@ -9,6 +9,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --require dotenv/config --test",
     "test:readings": "npm run build && node --test tests/glucose-readings.test.cjs",
     "test:reports": "npm run build && node --test tests/reports.ranges.test.cjs tests/reports.service.test.cjs tests/reports.api.test.cjs",
     "start": "node dist/server.js",
