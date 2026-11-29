@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { transaction } from '../../db/pool';
 import type { GlucoseReading } from '../../types/glucose-reading';
-import { dailyLimit, maximumRangeDays, readingSlots, slotOrder } from './glucose-readings.constants';
+import { dailyLimit, maximumRangeDays, readingSlots } from './glucose-readings.constants';
 import { DailyLimitReached, DuplicateSlot, InvalidReading, ReadingNotFound, rethrowWriteError } from './glucose-readings.errors';
 import { messages } from './glucose-readings.messages';
 import * as repository from './glucose-readings.repository';
@@ -34,17 +34,14 @@ export function createReadingsService(pool: Pool, today: (timeZone?: string) => 
     async list(userId: string, query: unknown) {
       const filters = validateFilters(query);
       const { from, to } = filters;
-      if (filters.singleDate) {
-        const rows = await repository.listOnDate(pool, userId, from);
-        const availableSlots = slotOrder.filter(slot => !rows.some(row => row.slot === slot));
-        return { data: rows.map(present), meta: { count: rows.length, availableSlots } };
+      if (from !== null && to !== null) {
+        if (from > to) throw new InvalidReading(messages.rangeOrder, 'from');
+        if (Date.parse(to) - Date.parse(from) >= maximumRangeDays * millisecondsPerDay) {
+          throw new InvalidReading(messages.rangeLimit, 'to');
+        }
       }
-      if (from > to) throw new InvalidReading(messages.rangeOrder, 'from');
-      if (Date.parse(to) - Date.parse(from) >= maximumRangeDays * millisecondsPerDay) {
-        throw new InvalidReading(messages.rangeLimit, 'to');
-      }
-      const { page, pageSize } = filters;
-      const { readings, total } = await repository.listPage(pool, userId, from, to, pageSize, (page - 1) * pageSize);
+      const { page, pageSize, search } = filters;
+      const { readings, total } = await repository.listPage(pool, userId, from, to, pageSize, (page - 1) * pageSize, search);
       return {
         data: readings.map(present),
         meta: { count: readings.length, page, pageSize, total, totalPages: Math.ceil(total / pageSize) },

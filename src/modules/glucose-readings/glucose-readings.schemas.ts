@@ -40,9 +40,10 @@ const pageNumber = z.string().regex(/^[1-9][0-9]*$/)
   .transform(Number).pipe(z.number().int().max(2_147_483_647));
 const pageSizeValue = z.enum(['10', '20']).transform(Number);
 
+const pagination = { page: z.unknown().optional(), pageSize: z.unknown().optional(), search: z.unknown().optional() };
 const filters = z.union([
-  z.strictObject({ date: z.unknown() }),
-  z.strictObject({ from: z.unknown(), to: z.unknown(), page: z.unknown().optional(), pageSize: z.unknown().optional() }),
+  z.strictObject({ from: z.unknown(), to: z.unknown(), ...pagination }),
+  z.strictObject({ history: z.literal('true').optional(), ...pagination }),
 ]);
 
 function filterDate(value: unknown, field: string) {
@@ -54,19 +55,19 @@ function filterDate(value: unknown, field: string) {
 export function validateFilters(query: unknown) {
   const result = filters.safeParse(query);
   if (!result.success) throw new InvalidReading(messages.filters);
-  if ('date' in result.data) {
-    const date = filterDate(result.data.date, 'date');
-    return { from: date, to: date, singleDate: true } as const;
-  }
   const page = pageNumber.safeParse(result.data.page ?? '1');
   if (!page.success) throw new InvalidReading(messages.page, 'page');
   const pageSize = pageSizeValue.safeParse(result.data.pageSize ?? '10');
   if (!pageSize.success) throw new InvalidReading(messages.pageSize, 'pageSize');
+  const search = z.string().trim().max(100).safeParse(result.data.search ?? '');
+  if (!search.success) throw new InvalidReading('Enter up to 100 characters.', 'search');
+  const paging = { page: page.data, pageSize: pageSize.data, search: search.data };
+  if (!('from' in result.data)) {
+    return { from: null, to: null, ...paging } as const;
+  }
   return {
     from: filterDate(result.data.from, 'from'),
     to: filterDate(result.data.to, 'to'),
-    singleDate: false,
-    page: page.data,
-    pageSize: pageSize.data,
+    ...paging,
   } as const;
 }

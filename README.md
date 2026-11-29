@@ -23,7 +23,7 @@ All routes use the signed-in user's access cookie (`sweety_access`) or an `Autho
 | Method | Path | Request and response |
 | --- | --- | --- |
 | POST | `/api/glucose-readings` | Send `readingDate`, `slot`, and `valueMgDl`. Returns the reading with status 201. |
-| GET | `/api/glucose-readings?date=YYYY-MM-DD` | Returns `{ data, meta: { count, availableSlots } }`. |
+| GET | `/api/glucose-readings?page=1&pageSize=10` | Lists the signed-in user's full reading history, newest first. Both parameters are optional and default to the values shown. Set `pageSize=20` for 20 readings. |
 | GET | `/api/glucose-readings?from=YYYY-MM-DD&to=YYYY-MM-DD&page=1&pageSize=10` | Lists readings in an inclusive range of up to 366 calendar days. Pages start at 1 and default to 10 readings. Set `pageSize=20` for 20 readings. |
 | GET | `/api/glucose-readings/:id` | Returns the reading. |
 | PATCH | `/api/glucose-readings/:id` | Send one or more of the POST fields. Returns the reading. |
@@ -31,10 +31,12 @@ All routes use the signed-in user's access cookie (`sweety_access`) or an `Autho
 
 A reading contains `id`, `readingDate`, `slot`, `slotLabel`, `valueMgDl`, `createdAt`, and `updatedAt`. Errors use `{ error: { code, message, field? } }`. Malformed IDs, missing readings, and readings owned by another user all return 404. Repeating a successful delete returns 404.
 
-For POST and PATCH, send the browser's `Intl.DateTimeFormat().resolvedOptions().timeZone` in the `X-Client-Time-Zone` header so future-date validation uses the browser's calendar day. The API uses the current UTC date when the header is missing or invalid. Reading dates remain `YYYY-MM-DD` strings. List filters may include future dates. Lists sort by date and then by slot in this order: `MORNING_FASTING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, `AFTER_DINNER`.
+Set `from` and `to` to the same date to list a single calendar day. The optional `search` parameter matches slot labels and glucose values.
+
+For POST and PATCH, send the browser's `Intl.DateTimeFormat().resolvedOptions().timeZone` in the `X-Client-Time-Zone` header so future-date validation uses the browser's calendar day. The API uses the current UTC date when the header is missing or invalid. Reading dates remain `YYYY-MM-DD` strings. List filters may include future dates. Date-filtered lists sort by date and then by slot in this order: `MORNING_FASTING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, `AFTER_DINNER`. Full history reverses both the date and slot order.
 
 Glucose values must be integers between 40 and 600 mg/dL. Decimals such as 120.5 use the range validation message. Each day can contain one reading per slot, up to four readings. A single PATCH updates one reading, so two readings cannot swap slots in one request.
 
-Range responses return `{ data, meta: { count, page, pageSize, total, totalPages } }`. The `count` is the number of readings on the current page, and `total` is the number matching the date range. A page past the end returns an empty `data` array with the same totals.
+Paginated responses return `{ data, meta: { count, page, pageSize, total, totalPages } }`. The `count` is the number of readings on the current page, and `total` is the number of readings across all pages for the request. A page past the end returns an empty `data` array with the same totals.
 
 Set `TEST_DATABASE_URL` to a PostgreSQL test database and run `npm run test:readings`. The suite applies the existing migrations to a temporary schema and removes that schema after the run.

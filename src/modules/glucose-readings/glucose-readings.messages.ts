@@ -12,7 +12,7 @@ export const messages = {
   slot: 'Select a valid reading slot.',
   requiredValue: 'Enter a glucose reading.',
   value: `Enter a glucose reading between ${minimumValue} and ${maximumValue} mg/dL.`,
-  filters: 'Provide either date or both from and to.',
+  filters: 'Provide both from and to to filter by date.',
   rangeOrder: 'Start date must be on or before end date.',
   rangeLimit: `Date range cannot exceed ${maximumRangeDays} days.`,
   page: 'Enter a page number between 1 and 2147483647.',

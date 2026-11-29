@@ -158,6 +158,18 @@ test('lists sorted results and available slots, and validates filter bounds', as
   assert.deepEqual(single.result.data.map(row => row.slot), [slots[0], slots[1], slots[3]]);
   assert.deepEqual(single.result.meta, { count: 3, availableSlots: [slots[2]] });
   await create(input('2026-10-09'));
+  await create(input(day), userB);
+  const search = await request('GET', `?date=${day}&pageSize=20`);
+  assert.deepEqual(search, {
+    status: 200,
+    result: { data: single.result.data, meta: { count: 3, page: 1, pageSize: 20, total: 3, totalPages: 1 } },
+  });
+  const pastEnd = await request('GET', `?date=${day}&page=2`);
+  assert.deepEqual(pastEnd, {
+    status: 200,
+    result: { data: [], meta: { count: 0, page: 2, pageSize: 10, total: 3, totalPages: 1 } },
+  });
+  await expectError('GET', `?date=${day}&page=0`, undefined, 400, 'VALIDATION_ERROR', 'page');
   const range = await request('GET', `?from=${day}&to=2026-10-09`);
   assert.deepEqual(range.result.data.map(row => row.readingDate), [day, day, day, '2026-10-09']);
   assert.deepEqual(range.result.meta, { count: 4, page: 1, pageSize: 10, total: 4, totalPages: 1 });
@@ -167,7 +179,7 @@ test('lists sorted results and available slots, and validates filter bounds', as
       data: [], meta: { count: 0, availableSlots: slots },
     });
   }
-  for (const query of ['', '?from=2026-10-08', `?date=${day}&from=${day}&to=${day}`, `?date=${day}&userId=${userB.id}`]) {
+  for (const query of ['?from=2026-10-08', `?date=${day}&from=${day}&to=${day}`, `?date=${day}&userId=${userB.id}`]) {
     await expectError('GET', query, undefined, 400, 'VALIDATION_ERROR');
   }
   await expectError('GET', '?from=2024-01-01&to=2025-01-01', undefined, 400, 'VALIDATION_ERROR', 'to');
@@ -229,4 +241,45 @@ test('concurrent inserts for one slot produce one reading and a duplicate confli
   const results = await Promise.all([request('POST', '', body), request('POST', '', body)]);
   assert.deepEqual(results.map(response => response.status).sort(), [201, 409]);
   assert.equal(results.find(response => response.status === 409).result.error.code, 'DUPLICATE_SLOT');
+});
+
+test('paginates full reading history newest first and scopes totals to the signed-in user', async () => {
+  const user = await account('+919876543212');
+  const empty = await request('GET', '', undefined, user);
+  assert.equal(empty.status, 200);
+  assert.deepEqual(empty.result, {
+    data: [], meta: { count: 0, page: 1, pageSize: 10, total: 0, totalPages: 0 },
+  });
+  const oldest = await create(input('2020-01-01'), user);
+  const latest = [];
+  for (const date of ['2026-10-13', '2026-10-14', '2026-10-15']) {
+    for (const slot of slots.slice(0, 3)) {
+      latest.push(await create(input(date, slot), user));
+    }
+  }
+  latest.push(await create(input('2026-10-15', slots[3]), user));
+
+  const first = await request('GET', '?page=1&pageSize=10', undefined, user);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.result.data.map(row => row.id), latest.reverse().map(row => row.id));
+  assert.deepEqual(first.result.meta, { count: 10, page: 1, pageSize: 10, total: 11, totalPages: 2 });
+
+  const second = await request('GET', '?page=2&pageSize=10', undefined, user);
+  assert.equal(second.status, 200);
+  assert.deepEqual(second.result.data, [oldest]);
+  assert.deepEqual(second.result.meta, { count: 1, page: 2, pageSize: 10, total: 11, totalPages: 2 });
+
+  const matchingOldest = await request('GET', '?search=2020-01-01', undefined, user);
+  assert.equal(matchingOldest.status, 200);
+  assert.deepEqual(matchingOldest.result.data, [oldest]);
+  assert.equal(matchingOldest.result.meta.total, 1);
+
+  const matchingSlot = await request('GET', '?search=FASTING&from=2026-10-14&to=2026-10-15', undefined, user);
+  assert.equal(matchingSlot.status, 200);
+  assert.equal(matchingSlot.result.meta.total, 2);
+  assert.deepEqual(matchingSlot.result.data.map(row => row.slot), [slots[0], slots[0]]);
+
+  const wildcard = await request('GET', '?search=%25', undefined, user);
+  assert.equal(wildcard.status, 200);
+  assert.equal(wildcard.result.meta.total, 0);
 });

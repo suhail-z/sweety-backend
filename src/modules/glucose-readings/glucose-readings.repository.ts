@@ -1,35 +1,31 @@
 import type { Pool, PoolClient } from 'pg';
 import type { GlucoseReading } from '../../types/glucose-reading';
-import { slotOrder } from './glucose-readings.constants';
+import { readingSlots, slotOrder } from './glucose-readings.constants';
 import type { ReadingInput } from './glucose-readings.schemas';
 
 type Database = Pool | PoolClient;
 const columns = 'id, reading_date AS "readingDate", slot, value_mg_dl AS "valueMgDl", created_at AS "createdAt", updated_at AS "updatedAt"';
 
-export async function listOnDate(db: Database, userId: string, date: string) {
-  const { rows } = await db.query<GlucoseReading>(`
-    SELECT ${columns} FROM glucose_readings
-    WHERE user_id = $1 AND reading_date = $2
-    ORDER BY array_position($3::text[], slot)
-  `, [userId, date, slotOrder]);
-  return rows;
-}
-
-export async function listPage(db: Database, userId: string, from: string, to: string, limit: number, offset: number) {
+export async function listPage(db: Database, userId: string, from: string | null, to: string | null, limit: number, offset: number, search: string) {
+  const order = from === null
+    ? 'reading_date DESC, array_position($4::text[], slot) DESC'
+    : 'reading_date, array_position($4::text[], slot)';
   const { rows } = await db.query<(GlucoseReading | { id: null }) & { total: number }>(`
     WITH matching AS (
       SELECT * FROM glucose_readings
-      WHERE user_id = $1 AND reading_date BETWEEN $2 AND $3
+      WHERE user_id = $1 AND ($2::date IS NULL OR reading_date BETWEEN $2 AND $3::date)
+        AND ($7::text = '' OR strpos(lower(($8::jsonb) ->> slot), lower($7)) > 0
+          OR strpos(value_mg_dl::text, $7) > 0)
     ),
     page AS (
       SELECT * FROM matching
-      ORDER BY reading_date, array_position($4::text[], slot)
+      ORDER BY ${order}
       LIMIT $5 OFFSET $6
     )
     SELECT ${columns}, total FROM (SELECT count(*)::int AS total FROM matching) AS totals
     LEFT JOIN page ON true
-    ORDER BY reading_date, array_position($4::text[], slot)
-  `, [userId, from, to, slotOrder, limit, offset]);
+    ORDER BY ${order}
+  `, [userId, from, to, slotOrder, limit, offset, search, JSON.stringify(readingSlots)]);
   return {
     total: rows[0].total,
     readings: rows.flatMap(row => {
