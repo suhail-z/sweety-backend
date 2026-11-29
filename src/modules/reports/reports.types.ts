@@ -22,6 +22,16 @@ export interface ReportReadingItem {
   valueMgDl: number;
 }
 
+export interface DailySeriesPoint {
+  date: string;
+  readingDate: string;
+  count: number;
+  average: number;
+  highest: number;
+  lowest: number;
+  bySlot: Record<ReadingSlot, number | null>;
+}
+
 export interface ReportResponse {
   report: ReportType;
   selectedDate: string;
@@ -35,7 +45,7 @@ export interface ReportResponse {
   highestReading?: ReportReadingDetails | null;
   lowestReading?: ReportReadingDetails | null;
   averageBySlot?: { slot: ReadingSlot; average: number }[];
-  dailySeries?: { readingDate: string; average: number; highest: number; lowest: number; count: number }[];
+  dailySeries?: DailySeriesPoint[];
 }
 
 export type ReportReadingDetails = Pick<ReportReadingItem, 'readingDate' | 'slot' | 'valueMgDl'>;

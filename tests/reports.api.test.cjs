@@ -113,6 +113,7 @@ test('daily returns live user-scoped summaries, SQL rounding and slot-ordered re
   const { body } = await report('daily', today).expect(200);
   assert.deepEqual(body.summary, { count: 4, highest: 186, lowest: 92, average: 132.5 });
   assert.equal(body.isEmpty, false);
+  assert.equal('dailySeries' in body, false);
   assert.deepEqual(body.readings, slots.map((slot, index) => ({
     id: ids[index], readingDate: today, slot, slotLabel: labels[index], valueMgDl: values[index],
   })));
@@ -135,6 +136,7 @@ test('monthly reports include both boundaries and exclude adjacent days and othe
     ['2026-08-31', 600], ['2026-09-01', 90], ['2026-09-30', 110], ['2026-10-01', 100], ['2026-10-16', 600],
   ]) await seed(userA, date, slots[0], value);
   await seed(userB, '2026-09-10', slots[0], 600);
+  const expectedDates = [['2026-10-01', today], ['2026-10-01'], ['2026-09-01', '2026-09-30']];
 
   for (const [type, date, period, summary] of [
     ['month-to-date', today, { from: '2026-10-01', to: today, label: 'Oct 1, 2026 – Oct 15, 2026' },
@@ -151,6 +153,7 @@ test('monthly reports include both boundaries and exclude adjacent days and othe
     assert.deepEqual(body.summary, summary);
     assert.equal(body.isEmpty, false);
     assert.equal('readings' in body, false);
+    assert.deepEqual(body.dailySeries.map(point => point.date), expectedDates.shift());
   }
 });
 
@@ -173,8 +176,10 @@ test('reports bonus metrics with inclusive thresholds, deterministic ties and em
     lowestReading: [{ readingDate: '2026-07-02', slot: slots[1], valueMgDl: 69 }, null],
     averageBySlot: [slots.map((slot, index) => ({ slot, average: [125.5, 124.5, 69, 181][index] })), []],
     dailySeries: [[
-      { readingDate: '2026-07-01', average: 125, highest: 181, lowest: 69, count: 4 },
-      { readingDate: '2026-07-02', average: 125, highest: 181, lowest: 69, count: 2 },
+      { date: '2026-07-01', readingDate: '2026-07-01', average: 125, highest: 181, lowest: 69, count: 4,
+        bySlot: { MORNING_FASTING: 70, AFTER_BREAKFAST: 180, AFTER_LUNCH: 69, AFTER_DINNER: 181 } },
+      { date: '2026-07-02', readingDate: '2026-07-02', average: 125, highest: 181, lowest: 69, count: 2,
+        bySlot: { MORNING_FASTING: 181, AFTER_BREAKFAST: 69, AFTER_LUNCH: null, AFTER_DINNER: null } },
     ], []],
   };
   for (const [metric, [populatedValue, emptyValue]] of Object.entries(metrics)) {

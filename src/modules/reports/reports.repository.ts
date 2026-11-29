@@ -2,7 +2,7 @@ import '../../db/pool';
 import type { Pool } from 'pg';
 import { readingSlots, slotOrder, type ReadingSlot } from '../glucose-readings/glucose-readings.constants';
 import { HIGH_ABOVE, LOW_BELOW } from './reports.constants';
-import type { ReportReadingItem, ReportSummary, ReportReadingDetails } from './reports.types';
+import type { DailySeriesPoint, ReportReadingItem, ReportSummary, ReportReadingDetails } from './reports.types';
 
 interface SummaryRow {
   count: number;
@@ -48,7 +48,7 @@ export function createReportsRepository(pool: Pool) {
         highest_reading: ReportReadingDetails | null;
         lowest_reading: ReportReadingDetails | null;
         average_by_slot: { slot: ReadingSlot; average: number }[] | null;
-        daily_series: { readingDate: string; average: number; highest: number; lowest: number; count: number }[] | null;
+        daily_series: DailySeriesPoint[] | null;
       }>(
         `WITH period AS (
            SELECT reading_date AS "readingDate", slot, value_mg_dl AS "valueMgDl"
@@ -57,8 +57,14 @@ export function createReportsRepository(pool: Pool) {
          ), by_slot AS (
            SELECT slot, ROUND(AVG("valueMgDl"), 1) AS average FROM period GROUP BY slot
          ), by_day AS (
-           SELECT "readingDate", ROUND(AVG("valueMgDl"), 1) AS average,
-                  MAX("valueMgDl") AS highest, MIN("valueMgDl") AS lowest, COUNT(*)::int AS count
+           SELECT "readingDate", "readingDate" AS date, ROUND(AVG("valueMgDl"), 1) AS average,
+                  MAX("valueMgDl") AS highest, MIN("valueMgDl") AS lowest, COUNT(*)::int AS count,
+                  json_build_object(
+                    'MORNING_FASTING', MAX("valueMgDl") FILTER (WHERE slot = 'MORNING_FASTING'),
+                    'AFTER_BREAKFAST', MAX("valueMgDl") FILTER (WHERE slot = 'AFTER_BREAKFAST'),
+                    'AFTER_LUNCH', MAX("valueMgDl") FILTER (WHERE slot = 'AFTER_LUNCH'),
+                    'AFTER_DINNER', MAX("valueMgDl") FILTER (WHERE slot = 'AFTER_DINNER')
+                  ) AS "bySlot"
            FROM period GROUP BY "readingDate"
          )
          SELECT
