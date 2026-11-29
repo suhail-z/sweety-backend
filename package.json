@@ -10,6 +10,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test:readings": "npm run build && node --test tests/glucose-readings.test.cjs",
+    "test:reports": "npm run build && node --test tests/reports.ranges.test.cjs tests/reports.service.test.cjs tests/reports.api.test.cjs",
     "start": "node dist/server.js",
     "migrate": "tsx src/db/migrate.ts"
   },
@@ -27,6 +28,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.15.0",
     "@types/pg": "^8.15.5",
+    "supertest": "^7.3.2",
     "tsx": "^4.20.3",
     "typescript": "^5.9.2"
   }

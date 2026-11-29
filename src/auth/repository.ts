@@ -8,7 +8,7 @@ export type Session = { sessionId: string; expiresAt: Date; sessionVersion: numb
 const profileColumns = 'u.id, u.full_name AS "fullName", u.mobile_number AS "mobileNumber", u.email';
 
 export async function insertUser(
-  client: PoolClient, fullName: string, mobileNumber: string, email: string | null, passwordHash: string,
+  client: PoolClient, fullName: string, mobileNumber: string, email: string, passwordHash: string,
 ) {
   const { rows } = await client.query<Profile & Pick<UserRecord, 'sessionVersion'>>(`
     INSERT INTO users AS u (full_name, mobile_number, email, password_hash)
@@ -18,12 +18,15 @@ export async function insertUser(
   return rows[0];
 }
 
-export async function lockUserForLogin(client: PoolClient, mobileNumber: string) {
+export async function lockUserForLogin(
+  client: PoolClient, identity: { email: string } | { mobileNumber: string },
+) {
+  const byEmail = 'email' in identity;
   const { rows } = await client.query<LoginUser>(`
     SELECT ${profileColumns}, password_hash AS "passwordHash", session_version AS "sessionVersion",
            failed_login_attempts AS "failedLoginAttempts", locked_until AS "lockedUntil"
-    FROM users u WHERE mobile_number = $1 FOR UPDATE
-  `, [mobileNumber]);
+    FROM users u WHERE ${byEmail ? 'lower(email) = $1 AND email IS NOT NULL' : 'mobile_number = $1'} FOR UPDATE
+  `, [byEmail ? identity.email : identity.mobileNumber]);
   return rows[0];
 }
 

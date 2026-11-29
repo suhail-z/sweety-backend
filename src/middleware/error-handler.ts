@@ -16,14 +16,15 @@ export const handleError: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
 
   const readingsApi = res.locals.readingsApi === true;
+  const reportsApi = res.locals.reportsApi === true;
   const send = (status: number, message: string, code = statusCodes[status], field?: string) => {
-    res.status(status).json(readingsApi ? { error: { code, message, field } } : { message });
+    res.status(status).json(readingsApi || reportsApi ? { error: { code, message, field } } : { message });
   };
 
   if (error instanceof ReadingError) {
     send(error.status, error.message, error.code, error.field);
   } else if (error instanceof HttpError) {
-    send(error.status, error.message);
+    send(error.status, error.message, undefined, error.field);
   } else if (error?.type === 'entity.parse.failed') {
     send(400, 'Invalid JSON body.');
   } else if (error?.type === 'entity.too.large') {
@@ -37,7 +38,7 @@ export const handleError: ErrorRequestHandler = (error, req, res, next) => {
     const code = typeof error?.code === 'string' && /^[A-Z0-9_]{2,32}$/.test(error.code)
       ? error.code : undefined;
     const context = { method: req.method, route: req.route?.path, code };
-    const unavailable = readingsApi
+    const unavailable = reportsApi ? 'Reports are temporarily unavailable.' : readingsApi
       ? 'Reading services are temporarily unavailable.'
       : 'Account services are temporarily unavailable.';
     if (code === '42P01' || code === '42703') {

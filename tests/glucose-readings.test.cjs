@@ -20,8 +20,8 @@ let admin, pool, server, base, userA, userB, schemaCreated;
 
 async function account(number) {
   const { rows: [user] } = await pool.query(
-    "INSERT INTO users (full_name, mobile_number, password_hash) VALUES ('Test User', $1, 'unused') RETURNING id, session_version",
-    [number],
+    "INSERT INTO users (full_name, mobile_number, email, password_hash) VALUES ('Test User', $1, $2, 'unused') RETURNING id, session_version",
+    [number, `${number.slice(1)}@example.test`],
   );
   const { rows: [session] } = await pool.query(
     'INSERT INTO auth_sessions (user_id, session_version) VALUES ($1, $2) RETURNING id',
@@ -40,7 +40,7 @@ before(async () => {
   await admin.query(`CREATE SCHEMA ${schema}`);
   schemaCreated = true;
   pool = new Pool({ connectionString, options: `-c search_path=${schema}` });
-  for (const migration of ['001_create_users.sql', '002_create_glucose_readings.sql', '003_create_auth_sessions.sql']) {
+  for (const migration of ['001_create_users.sql', '002_create_glucose_readings.sql', '003_create_auth_sessions.sql', '004_require_user_email.sql']) {
     await pool.query(await readFile(join(__dirname, '../src/db/migrations', migration), 'utf8'));
   }
   userA = await account('+919876543210');

@@ -4,6 +4,7 @@ import { serverConfig } from './config/env';
 import { createPool } from './db/pool';
 import { handleError } from './middleware/error-handler';
 import { glucoseReadingsRoutes } from './modules/glucose-readings/glucose-readings.routes';
+import { reportsRoutes } from './modules/reports/reports.routes';
 
 const config = serverConfig();
 const pool = createPool();
@@ -27,6 +28,7 @@ if (config.development) {
 }
 app.use('/api/auth', authRoutes(pool, config));
 app.use('/api/glucose-readings', glucoseReadingsRoutes(pool, config));
+app.use('/api/reports', reportsRoutes(pool, config.jwtSecret));
 app.use((_req, res) => res.status(404).json({ message: 'Route not found.' }));
 
 app.use(handleError);

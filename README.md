@@ -40,3 +40,21 @@ Glucose values must be integers between 40 and 600 mg/dL. Decimals such as 120.5
 Paginated responses return `{ data, meta: { count, page, pageSize, total, totalPages } }`. The `count` is the number of readings on the current page, and `total` is the number of readings across all pages for the request. A page past the end returns an empty `data` array with the same totals.
 
 Set `TEST_DATABASE_URL` to a PostgreSQL test database and run `npm run test:readings`. The suite applies the existing migrations to a temporary schema and removes that schema after the run.
+
+## Reports API
+
+The three read-only endpoints use the same access cookie or bearer token as the glucose readings API. They compute reports from the signed-in user's current readings.
+
+| Method | Path | Inclusive period |
+| --- | --- | --- |
+| GET | `/api/reports/daily` | The selected date |
+| GET | `/api/reports/month-to-date` | The first day of the selected month through the selected date |
+| GET | `/api/reports/previous-month` | The full month before the selected date's month. January rolls back to December of the previous year. |
+
+Pass `?date=YYYY-MM-DD` to select a date. Missing or empty dates use today's date in `APP_TIMEZONE`, which defaults to UTC. The same timezone determines whether a selected date is in the future. Future dates, dates before 2000-01-01, invalid dates, and unknown query parameters return 400.
+
+Each response includes the period and a summary with count, highest, lowest, and average. The average is the mean of all readings in the period, rounded to one decimal place. Daily reports also list readings in slot order. Empty reports return 200 with `isEmpty: true`, a count of zero, and null summary values for highest, lowest, and average.
+
+Status metrics assume that values below 70 mg/dL are low, 70 through 180 mg/dL are in range, and values above 180 mg/dL are high. `timeInRangePct` is the percentage of recorded readings in range, rounded to one decimal place. Monthly reports include days logged, highest and lowest readings, slot averages, and a per-day summary. Tied extremes use the most recent date, then slot order. For empty periods, scalar and object metrics return null and lists return empty arrays.
+
+Set `TEST_DATABASE_URL` to a PostgreSQL test database and run `npm run test:reports`.

@@ -6,7 +6,7 @@ import { transaction } from '../db/pool';
 import { HttpError } from './http-error';
 import * as repository from './repository';
 import type { Profile, Session } from './repository';
-import { credentials, signupInput } from './validation';
+import { invalidLoginMessage, loginInput, signupInput } from './validation';
 
 const accessLifetime = 15 * 60;
 const tokenScope = { issuer: 'sweety-api', audience: 'sweety-ui' };
@@ -75,9 +75,9 @@ export function createAuthService(pool: Pool, secret: string) {
     },
 
     async login(body: unknown) {
-      const input = credentials(body, false);
+      const input = loginInput(body);
       const result = await transaction(pool, async client => {
-        const user = await repository.lockUserForLogin(client, input.mobileNumber);
+        const user = await repository.lockUserForLogin(client, input);
         const validPassword = await bcrypt.compare(input.password, user?.passwordHash ?? dummyHash);
         if (!user || (user.lockedUntil && user.lockedUntil.getTime() > Date.now())) return null;
 
@@ -89,7 +89,7 @@ export function createAuthService(pool: Pool, secret: string) {
         await repository.recordLoginSuccess(client, user.id);
         return startSession(client, user);
       });
-      if (!result) throw new HttpError(401, 'Invalid mobile number or password.');
+      if (!result) throw new HttpError(401, invalidLoginMessage);
       return result;
     },
 

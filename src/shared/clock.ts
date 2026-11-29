@@ -13,3 +13,7 @@ export function calendarDate(timeZone?: string, now = new Date()) {
     throw error;
   }
 }
+
+export function todayInAppTimezone() {
+  return calendarDate(process.env.APP_TIMEZONE || 'UTC');
+}
