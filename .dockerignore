@@ -1,0 +1,10 @@
+.git
+.env*
+*.env
+*.env.*
+.envrc*
+node_modules
+dist
+build
+coverage
+*.log

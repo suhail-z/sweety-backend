@@ -1,5 +1,29 @@
 # Sweety backend
 
+## Run with Docker
+
+Install Docker Desktop or Docker Engine with the Compose plugin. Check out both repositories side by side as `sweety-backend` and `sweety-ui`. From `sweety-backend`, run:
+
+```sh
+docker compose up --build
+```
+
+Compose starts PostgreSQL, applies pending migrations, then starts the API and UI. Open the app at http://localhost:3000. The API is available at http://localhost:4000. Use `docker compose ps` to check container health. Next.js forwards the browser's API requests to Express over the Compose network.
+
+In a Codespace, open the forwarded UI port and set `CORS_ORIGIN` in the backend's `.env` to that exact HTTPS origin, with no path. Run `docker compose up -d` to apply the setting before signing in.
+
+The UI image skips Next.js build-time type checking because of existing type errors in the doctor screens. Local UI builds still check types.
+
+To load demo data, run `docker compose exec server node dist/seed/seed.js`. The demo doctor uses `suhail@hospital.com` and `Doctor@123`. Demo patients use `patient01@example.com` through `patient12@example.com` and `Patient@123`.
+
+`docker compose down` stops the stack and keeps the database. `docker compose down -v` permanently deletes the Compose database.
+
+Use `docker compose up -d db` to run only PostgreSQL and then follow the local development instructions below for hot reload. Set `DATABASE_URL` to `postgresql://sweety:sweety_pass@localhost:5432/sweety` in the backend's local environment. A native PostgreSQL installation also works with its own connection URL.
+
+If a host port is already in use, set `POSTGRES_HOST_PORT`, `API_HOST_PORT`, or `UI_HOST_PORT` in the backend's `.env` or shell. For example, set `POSTGRES_HOST_PORT=5433` and use port 5433 in local database tools. If you change the UI port, update `CORS_ORIGIN` too. Compose uses the `POSTGRES_*` credentials to construct its internal database URL, so use URL-safe credentials. PostgreSQL initializes its credentials and database only on an empty volume. Rebuild with `docker compose up --build` after changing either repository.
+
+## Run locally
+
 Use Node.js 20 or newer and PostgreSQL. Copy `.env.example` to `.env` and set `DATABASE_URL`, `JWT_ACCESS_SECRET`, and `CORS_ORIGIN` (the exact public URL origin of the Next.js app). In production, serve the UI over HTTPS so the browser can use the Secure cookies.
 
 ```sh
