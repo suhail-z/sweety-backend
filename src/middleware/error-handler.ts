@@ -16,19 +16,22 @@ export const handleError: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
 
   const readingsApi = res.locals.readingsApi === true;
+  const doctorApi = res.locals.doctorApi === true;
   const reportsApi = res.locals.reportsApi === true;
   const send = (status: number, message: string, code = statusCodes[status], field?: string) => {
-    res.status(status).json(readingsApi || reportsApi ? { error: { code, message, field } } : { message });
+    res.status(status).json(readingsApi || reportsApi || doctorApi ? { error: { code, message, field } } : { message, ...(field ? { field, code } : {}) });
   };
 
   if (error instanceof ReadingError) {
     send(error.status, error.message, error.code, error.field);
   } else if (error instanceof HttpError) {
-    send(error.status, error.message, undefined, error.field);
+    send(error.status, error.message, error.code ?? (doctorApi && error.status === 401 ? 'UNAUTHORIZED' : undefined), error.field);
   } else if (error?.type === 'entity.parse.failed') {
     send(400, 'Invalid JSON body.');
   } else if (error?.type === 'entity.too.large') {
     send(413, 'Request body is too large.');
+  } else if (doctorApi && error instanceof URIError) {
+    send(404, 'Patient not found.', 'PATIENT_NOT_FOUND');
   } else if (readingsApi && error instanceof URIError) {
     const missing = new ReadingNotFound();
     send(missing.status, missing.message, missing.code);

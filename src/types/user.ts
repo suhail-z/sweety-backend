@@ -1,8 +1,12 @@
+export type UserRole = 'PATIENT' | 'DOCTOR';
+
 export interface UserRecord {
   id: string;
   fullName: string;
   mobileNumber: string; // E.164
-  email: string | null;
+  email: string;
+  role: UserRole;
+  dateOfBirth: string;
   passwordHash: string;
   sessionVersion: number;
   failedLoginAttempts: number;

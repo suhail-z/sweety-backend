@@ -20,7 +20,7 @@ let admin, pool, server, base, userA, userB, schemaCreated;
 
 async function account(number) {
   const { rows: [user] } = await pool.query(
-    "INSERT INTO users (full_name, mobile_number, email, password_hash) VALUES ('Test User', $1, $2, 'unused') RETURNING id, session_version",
+    "INSERT INTO users (full_name, mobile_number, email, password_hash, date_of_birth) VALUES ('Test User', $1, $2, 'unused', '1990-01-01') RETURNING id, session_version",
     [number, `${number.slice(1)}@example.test`],
   );
   const { rows: [session] } = await pool.query(
@@ -40,7 +40,7 @@ before(async () => {
   await admin.query(`CREATE SCHEMA ${schema}`);
   schemaCreated = true;
   pool = new Pool({ connectionString, options: `-c search_path=${schema}` });
-  for (const migration of ['001_create_users.sql', '002_create_glucose_readings.sql', '003_create_auth_sessions.sql', '004_require_user_email.sql']) {
+  for (const migration of ['001_create_users.sql', '002_create_glucose_readings.sql', '003_create_auth_sessions.sql', '004_require_user_email.sql', '005_add_roles_and_dob.sql']) {
     await pool.query(await readFile(join(__dirname, '../src/db/migrations', migration), 'utf8'));
   }
   userA = await account('+919876543210');
@@ -148,35 +148,35 @@ test('updates partially with row ownership, conflict checks and no-op handling',
   await expectError('PATCH', ownPath, { valueMgDl: 130 }, 404, 'READING_NOT_FOUND', undefined, userB);
 });
 
-test('lists sorted results and available slots, and validates filter bounds', async () => {
+test('lists sorted results, and validates filter bounds', async () => {
   const day = '2026-10-08';
   await create(input(day, slots[3]));
   await create(input(day, slots[1]));
   await create(input(day, slots[0]));
-  const single = await request('GET', `?date=${day}`);
+  const single = await request('GET', `?from=${day}&to=${day}`);
   assert.equal(single.status, 200);
   assert.deepEqual(single.result.data.map(row => row.slot), [slots[0], slots[1], slots[3]]);
-  assert.deepEqual(single.result.meta, { count: 3, availableSlots: [slots[2]] });
+  assert.deepEqual(single.result.meta, { count: 3, page: 1, pageSize: 10, total: 3, totalPages: 1 });
   await create(input('2026-10-09'));
   await create(input(day), userB);
-  const search = await request('GET', `?date=${day}&pageSize=20`);
+  const search = await request('GET', `?from=${day}&to=${day}&pageSize=20`);
   assert.deepEqual(search, {
     status: 200,
     result: { data: single.result.data, meta: { count: 3, page: 1, pageSize: 20, total: 3, totalPages: 1 } },
   });
-  const pastEnd = await request('GET', `?date=${day}&page=2`);
+  const pastEnd = await request('GET', `?from=${day}&to=${day}&page=2`);
   assert.deepEqual(pastEnd, {
     status: 200,
     result: { data: [], meta: { count: 0, page: 2, pageSize: 10, total: 3, totalPages: 1 } },
   });
-  await expectError('GET', `?date=${day}&page=0`, undefined, 400, 'VALIDATION_ERROR', 'page');
+  await expectError('GET', `?from=${day}&to=${day}&page=0`, undefined, 400, 'VALIDATION_ERROR', 'page');
   const range = await request('GET', `?from=${day}&to=2026-10-09`);
   assert.deepEqual(range.result.data.map(row => row.readingDate), [day, day, day, '2026-10-09']);
   assert.deepEqual(range.result.meta, { count: 4, page: 1, pageSize: 10, total: 4, totalPages: 1 });
   assert.equal((await request('GET', '?from=2024-01-01&to=2024-12-31')).status, 200);
   for (const date of ['2026-10-07', '2026-11-01']) {
-    assert.deepEqual((await request('GET', `?date=${date}`)).result, {
-      data: [], meta: { count: 0, availableSlots: slots },
+    assert.deepEqual((await request('GET', `?from=${date}&to=${date}`)).result, {
+      data: [], meta: { count: 0, page: 1, pageSize: 10, total: 0, totalPages: 0 },
     });
   }
   for (const query of ['?from=2026-10-08', `?date=${day}&from=${day}&to=${day}`, `?date=${day}&userId=${userB.id}`]) {
@@ -220,7 +220,7 @@ test('isolates users across list, get, edit and delete, and enforces session ver
   const day = '2026-10-06';
   const reading = await create(input(day), userB);
   const suffix = `/${reading.id}`;
-  assert.deepEqual((await request('GET', `?date=${day}`)).result.data, []);
+  assert.deepEqual((await request('GET', `?from=${day}&to=${day}`)).result.data, []);
   assert.deepEqual(await request('GET', suffix, undefined, userB), { status: 200, result: reading });
   await create(input(day), userA);
   for (const method of ['GET', 'PATCH', 'DELETE']) {
@@ -233,7 +233,7 @@ test('isolates users across list, get, edit and delete, and enforces session ver
   assert.deepEqual(await request('DELETE', suffix, undefined, userB), { status: 204, result: '' });
   await expectError('DELETE', suffix, undefined, 404, 'READING_NOT_FOUND', undefined, userB);
   await pool.query('UPDATE users SET session_version = session_version + 1 WHERE id = $1', [userB.id]);
-  await expectError('GET', `?date=${day}`, undefined, 401, 'AUTHENTICATION_REQUIRED', undefined, userB);
+  await expectError('GET', `?from=${day}&to=${day}`, undefined, 401, 'AUTHENTICATION_REQUIRED', undefined, userB);
 });
 
 test('concurrent inserts for one slot produce one reading and a duplicate conflict', async () => {
@@ -269,7 +269,7 @@ test('paginates full reading history newest first and scopes totals to the signe
   assert.deepEqual(second.result.data, [oldest]);
   assert.deepEqual(second.result.meta, { count: 1, page: 2, pageSize: 10, total: 11, totalPages: 2 });
 
-  const matchingOldest = await request('GET', '?search=2020-01-01', undefined, user);
+  const matchingOldest = await request('GET', '?from=2020-01-01&to=2020-01-01', undefined, user);
   assert.equal(matchingOldest.status, 200);
   assert.deepEqual(matchingOldest.result.data, [oldest]);
   assert.equal(matchingOldest.result.meta.total, 1);

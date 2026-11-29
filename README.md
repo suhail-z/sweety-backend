@@ -16,6 +16,28 @@ Start PostgreSQL and run the migrations before testing signup. If auth returns 5
 
 Each refresh token hash is retained with its session. Expired session rows can be deleted after expiry, which also deletes their token history.
 
+## Doctor access and demo data
+
+For demo data, point `DATABASE_URL` in the backend `.env` at an empty development database. You can also connect to your existing development database as the application database user, run `CREATE SCHEMA sweety_demo;`, and append `?options=-c%20search_path%3Dsweety_demo` to its connection URL. If the URL already has query parameters, append the option with `&` instead of `?`. Use the same connection URL for all three commands and set `NODE_ENV=development`.
+
+```sh
+npm run migrate
+npm run seed
+npm run dev
+```
+
+Run each command after the previous one succeeds. The seed creates one doctor and twelve patients (`patient01@example.com` through `patient12@example.com`). Eight patients receive sample glucose readings.
+
+To upgrade an existing database, supply real email addresses for users with missing or blank emails before migration 004. Before migration 005, run `ALTER TABLE users ADD COLUMN IF NOT EXISTS date_of_birth DATE;` in the target schema and populate it with verified dates of birth for every existing user. Then rerun `npm run migrate`. Use the dedicated demo database or schema for the seed.
+
+The seed is the only doctor creation path. The development doctor is `suhail@hospital.com` with password `Doctor@123`. The demo patients use `Patient@123`. Change demo credentials before any real deployment. The seed refuses to run in production unless invoked with `npm run seed -- --force`. Rerunning the seed restores demo credentials and invalidates existing demo sessions.
+
+Roles live in `users.role`. Signup always creates a patient and requires email, mobile number, and date of birth. Local mobile numbers default to India (+91) and are stored in E.164. Sign in uses either email or mobile number. Age is computed using the app timezone. A Feb 29 birthday counts on Mar 1 in non-leap years.
+
+Every doctor has read-only access to every patient through `/api/doctor/patients`. The rule is isolated in `canDoctorAccessPatient` for a future assignment-based policy. Patient self-service endpoints require the patient role.
+
+Set `TEST_DATABASE_URL` and run `npm run test:doctor` for the age, seed, auth, and doctor API tests.
+
 ## Glucose readings API
 
 All routes use the signed-in user's access cookie (`sweety_access`) or an `Authorization: Bearer <token>` header. The API verifies that the access session is active and that its session version matches the user's current version.

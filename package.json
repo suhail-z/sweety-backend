@@ -12,7 +12,9 @@
     "test:readings": "npm run build && node --test tests/glucose-readings.test.cjs",
     "test:reports": "npm run build && node --test tests/reports.ranges.test.cjs tests/reports.service.test.cjs tests/reports.api.test.cjs",
     "start": "node dist/server.js",
-    "migrate": "tsx src/db/migrate.ts"
+    "migrate": "tsx src/db/migrate.ts",
+    "seed": "tsx src/seed/seed.ts",
+    "test:doctor": "npm run build && node --test tests/age.test.cjs tests/doctor.api.test.cjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -20,6 +22,7 @@
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
+    "libphonenumber-js": "^1.13.17",
     "pg": "^8.16.3",
     "zod": "^4.6.7"
   },

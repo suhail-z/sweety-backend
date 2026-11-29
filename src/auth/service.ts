@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { Pool, PoolClient } from 'pg';
+import { todayInAppTimezone } from '../shared/clock';
+import { bcryptRounds, hashPassword } from './password';
 import { transaction } from '../db/pool';
 import { HttpError } from './http-error';
 import * as repository from './repository';
@@ -14,10 +16,13 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenFormat = /^[A-Za-z0-9_-]{43}$/;
 const hashToken = (token: string) => createHash('sha256').update(token).digest();
 const newToken = () => randomBytes(32).toString('base64url');
-const bcryptRounds = 12;
+const duplicateErrors = {
+  users_email_unique_idx: new HttpError(409, 'An account with this email already exists.', 'email', 'EMAIL_TAKEN'),
+  users_mobile_number_key: new HttpError(409, 'An account with this mobile number already exists.', 'mobileNumber', 'MOBILE_TAKEN'),
+};
 const dummyHash = bcrypt.hashSync(newToken(), bcryptRounds);
 
-export function createAuthService(pool: Pool, secret: string) {
+export function createAuthService(pool: Pool, secret: string, today = todayInAppTimezone) {
   function accessClaims(token?: string, ignoreExpiration = false) {
     if (!token) return undefined;
     try {
@@ -41,12 +46,12 @@ export function createAuthService(pool: Pool, secret: string) {
       { typ: 'access', sid: session.sessionId, ver: session.sessionVersion, iat, exp },
       secret, { ...tokenScope, algorithm: 'HS256', subject: profile.id },
     );
-    const { id, fullName, mobileNumber, email } = profile;
+    const { id, fullName, mobileNumber, email, role } = profile;
     return {
       accessToken, refreshToken,
       accessTokenExpiresAt: new Date(exp * 1000),
       refreshTokenExpiresAt: session.expiresAt,
-      user: { id, fullName, mobileNumber, email },
+      user: { id, fullName, mobileNumber, email, role },
     };
   }
 
@@ -58,17 +63,20 @@ export function createAuthService(pool: Pool, secret: string) {
 
   return {
     async signup(body: unknown) {
-      const input = signupInput(body);
-      const hash = await bcrypt.hash(input.password, bcryptRounds);
+      const input = signupInput(body, today());
+      const conflicts = await repository.signupConflicts(pool, input.email, input.mobileNumber);
+      if (conflicts.email) throw duplicateErrors.users_email_unique_idx;
+      if (conflicts.mobile) throw duplicateErrors.users_mobile_number_key;
+      const hash = await hashPassword(input.password);
       try {
         return await transaction(pool, async client => {
-          const user = await repository.insertUser(client, input.fullName, input.mobileNumber, input.email, hash);
+          const user = await repository.insertUser(client, input.fullName, input.mobileNumber, input.email, hash, input.dateOfBirth);
           return startSession(client, user);
         });
       } catch (error) {
         if (typeof error === 'object' && error && 'code' in error && error.code === '23505'
-          && 'constraint' in error && ['users_mobile_number_key', 'users_email_unique_idx'].includes(String(error.constraint))) {
-          throw new HttpError(409, 'An account already uses that mobile number or email.');
+          && 'constraint' in error && Object.hasOwn(duplicateErrors, String(error.constraint))) {
+          throw duplicateErrors[error.constraint as keyof typeof duplicateErrors];
         }
         throw error;
       }

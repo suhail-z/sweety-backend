@@ -1,20 +1,45 @@
 import type { Pool, PoolClient } from 'pg';
 import type { UserRecord } from '../types/user';
 
-export type Profile = Pick<UserRecord, 'id' | 'fullName' | 'mobileNumber' | 'email'>;
+export type Profile = Pick<UserRecord, 'id' | 'fullName' | 'mobileNumber' | 'email' | 'role'>;
 type LoginUser = Profile & Pick<UserRecord, 'passwordHash' | 'sessionVersion' | 'failedLoginAttempts' | 'lockedUntil'>;
 export type Session = { sessionId: string; expiresAt: Date; sessionVersion: number };
 
-const profileColumns = 'u.id, u.full_name AS "fullName", u.mobile_number AS "mobileNumber", u.email';
+const profileColumns = 'u.id, u.full_name AS "fullName", u.mobile_number AS "mobileNumber", u.email, u.role';
+
+export async function upsertSeedUser(
+  client: PoolClient,
+  user: Pick<UserRecord, 'fullName' | 'email' | 'mobileNumber' | 'passwordHash' | 'role' | 'dateOfBirth'>,
+) {
+  const { rows } = await client.query<{ id: string }>(`
+    INSERT INTO users (full_name, email, mobile_number, password_hash, role, date_of_birth, password_changed_at)
+    VALUES ($1, $2, $3, $4, $5, $6, now())
+    ON CONFLICT (lower(email)) DO UPDATE SET
+      full_name = EXCLUDED.full_name, mobile_number = EXCLUDED.mobile_number,
+      password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, date_of_birth = EXCLUDED.date_of_birth,
+      session_version = users.session_version + 1, password_changed_at = now(),
+      failed_login_attempts = 0, locked_until = NULL
+    RETURNING id
+  `, [user.fullName, user.email, user.mobileNumber, user.passwordHash, user.role, user.dateOfBirth]);
+  return rows[0].id;
+}
+
+export async function signupConflicts(pool: Pool, email: string, mobileNumber: string) {
+  const { rows } = await pool.query<{ email: boolean; mobile: boolean }>(`
+    SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = $1) AS email,
+           EXISTS (SELECT 1 FROM users WHERE mobile_number = $2) AS mobile
+  `, [email, mobileNumber]);
+  return rows[0];
+}
 
 export async function insertUser(
-  client: PoolClient, fullName: string, mobileNumber: string, email: string, passwordHash: string,
+  client: PoolClient, fullName: string, mobileNumber: string, email: string, passwordHash: string, dateOfBirth: string,
 ) {
   const { rows } = await client.query<Profile & Pick<UserRecord, 'sessionVersion'>>(`
-    INSERT INTO users AS u (full_name, mobile_number, email, password_hash)
-    VALUES ($1, $2, $3, $4)
+    INSERT INTO users AS u (full_name, mobile_number, email, password_hash, date_of_birth, role)
+    VALUES ($1, $2, $3, $4, $5, 'PATIENT')
     RETURNING ${profileColumns}, session_version AS "sessionVersion"
-  `, [fullName, mobileNumber, email, passwordHash]);
+  `, [fullName, mobileNumber, email, passwordHash, dateOfBirth]);
   return rows[0];
 }
 

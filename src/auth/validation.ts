@@ -1,3 +1,6 @@
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
+import { z } from 'zod';
+import { calculateAge } from '../shared/age';
 import { HttpError } from './http-error';
 
 function readText(body: unknown, key: string) {
@@ -6,61 +9,59 @@ function readText(body: unknown, key: string) {
   return typeof value === 'string' ? value : undefined;
 }
 
-const emailPattern = /^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+\.[^\s@\x00-\x1f\x7f]+$/;
-const internationalMobilePattern = /^\+[1-9][0-9]{7,14}$/;
-export const invalidLoginMessage = 'Invalid mobile number, email, or password.';
+const emailSchema = z.email().max(254);
+const dateSchema = z.iso.date();
+const invalidBirthDate = 'Please enter a valid date of birth.';
+export const invalidLoginMessage = 'The email, mobile number or password is incorrect.';
 
-function normalizeMobileNumber(value: string | undefined) {
-  const number = value?.trim().replace(/[\p{Zs}\p{Pd}()]/gu, '');
-  if (number?.startsWith('00')) return '+' + number.slice(2);
-  if (number && /^[1-9][0-9]{9}$/.test(number)) return '+91' + number;
-  return number;
+function normalizeMobileNumber(value: string) {
+  const international = value.replace(/^00/, '+');
+  const phone = parsePhoneNumberFromString(international, { defaultCountry: 'IN', extract: false });
+  return phone?.isValid() && !phone.ext ? phone.number : undefined;
 }
 
 function readPassword(body: unknown, signup: boolean) {
   const password = readText(body, 'password');
   if (signup && (!password || [...password].length < 8 || Buffer.byteLength(password) > 72)) {
-    throw new HttpError(400, 'Use a password with at least 8 characters and no more than 72 bytes.');
+    throw new HttpError(400, 'Use a password with at least 8 characters and no more than 72 bytes.', 'password');
   }
-  if (!password || Buffer.byteLength(password) > 72) {
-    throw new HttpError(401, invalidLoginMessage);
-  }
+  if (!password || Buffer.byteLength(password) > 72) throw new HttpError(401, invalidLoginMessage);
   return password;
 }
 
 export function loginInput(body: unknown) {
   const identifier = (readText(body, 'identifier') ?? readText(body, 'email')
-    ?? readText(body, 'mobileNumber'))?.trim();
-  if (identifier?.includes('@')) {
-    const email = identifier.toLowerCase();
-    if (email.length > 254 || !emailPattern.test(email)) {
-      throw new HttpError(400, 'Enter a valid email address.');
-    }
-    return { email, password: readPassword(body, false) };
+    ?? readText(body, 'mobileNumber') ?? '').trim();
+  const password = readPassword(body, false);
+  if (identifier.includes('@') && emailSchema.safeParse(identifier).success) {
+    return { email: identifier.toLowerCase(), password };
   }
   const mobileNumber = normalizeMobileNumber(identifier);
-  if (!mobileNumber || !internationalMobilePattern.test(mobileNumber)) {
-    throw new HttpError(400, 'Enter your email or an international mobile number, such as +919876543210.');
-  }
-  return { mobileNumber, password: readPassword(body, false) };
+  if (mobileNumber) return { mobileNumber, password };
+  throw new HttpError(401, invalidLoginMessage);
 }
 
-export function signupInput(body: unknown) {
-  const mobileNumber = normalizeMobileNumber(readText(body, 'mobileNumber'));
-  if (!mobileNumber || !internationalMobilePattern.test(mobileNumber)) {
-    throw new HttpError(400, 'Enter a valid mobile number, such as 9876543210.');
-  }
-  const password = readPassword(body, true);
+export function signupInput(body: unknown, today: string) {
   const fullName = readText(body, 'fullName')?.trim();
   if (!fullName || fullName.includes('\0') || [...fullName].length < 2 || [...fullName].length > 100) {
-    throw new HttpError(400, 'Enter a full name between 2 and 100 characters.');
+    throw new HttpError(400, 'Please enter your full name.', 'fullName');
   }
-
   const email = readText(body, 'email')?.trim().toLowerCase();
-  if (!email) throw new HttpError(400, 'Enter your email address.');
-  if (email.length > 254 || !emailPattern.test(email)) {
-    throw new HttpError(400, 'Enter a valid email address.');
-  }
+  if (!email) throw new HttpError(400, 'Please enter your email.', 'email');
+  if (!emailSchema.safeParse(email).success) throw new HttpError(400, 'Please enter a valid email address.', 'email');
 
-  return { mobileNumber, password, fullName, email };
+  const mobileInput = readText(body, 'mobileNumber')?.trim();
+  if (!mobileInput) throw new HttpError(400, 'Please enter your mobile number.', 'mobileNumber');
+  const mobileNumber = normalizeMobileNumber(mobileInput);
+  if (!mobileNumber) throw new HttpError(400, 'Please enter a valid mobile number.', 'mobileNumber');
+
+  const dateOfBirth = readText(body, 'dateOfBirth');
+  if (!dateOfBirth) throw new HttpError(400, 'Please enter your date of birth.', 'dateOfBirth');
+  if (!dateSchema.safeParse(dateOfBirth).success || dateOfBirth < '1900-01-01') {
+    throw new HttpError(400, invalidBirthDate, 'dateOfBirth');
+  }
+  if (dateOfBirth > today) throw new HttpError(400, 'Date of birth cannot be in the future.', 'dateOfBirth');
+  if (calculateAge(dateOfBirth, today) > 120) throw new HttpError(400, invalidBirthDate, 'dateOfBirth');
+
+  return { mobileNumber, password: readPassword(body, true), fullName, email, dateOfBirth };
 }

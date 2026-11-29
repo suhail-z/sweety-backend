@@ -34,7 +34,13 @@ async function migrate() {
         if (!existing) {
           const sql = await readFile(resolve(directory, file), 'utf8');
           // The original SQL files also support standalone execution.
-          await client.query(sql.replace(/^\s*BEGIN;\s*/i, '').replace(/\s*COMMIT;\s*$/i, ''));
+          try {
+            await client.query(sql.replace(/^\s*BEGIN;\s*/i, '').replace(/\s*COMMIT;\s*$/i, ''));
+          } catch (error) {
+            throw new Error(`${file} failed: ${error instanceof Error ? error.message : 'SQL execution failed.'}`, {
+              cause: error,
+            });
+          }
         }
         await client.query('INSERT INTO sweety_schema_migrations (filename) VALUES ($1)', [file]);
       }

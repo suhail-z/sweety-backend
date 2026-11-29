@@ -1,6 +1,7 @@
 import { json, Router } from 'express';
 import type { Pool } from 'pg';
 import { HttpError } from '../../auth/http-error';
+import { requirePatient } from '../../middleware/requireRole';
 import { requireAuth } from '../../auth/require-auth';
 import type { serverConfig } from '../../config/env';
 import { calendarDate } from '../../shared/clock';
@@ -20,7 +21,7 @@ export function glucoseReadingsRoutes(
     res.set('Cache-Control', 'no-store');
     next();
   });
-  router.use(requireAuth(pool, config.jwtSecret));
+  router.use(requireAuth(pool, config.jwtSecret), requirePatient);
   router.use((req, _res, next) => {
     const origin = req.get('Origin');
     if (['POST', 'PATCH', 'DELETE'].includes(req.method) && origin !== undefined && !config.allowedOrigins.has(origin)) {

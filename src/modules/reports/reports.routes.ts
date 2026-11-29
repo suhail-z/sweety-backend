@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Pool } from 'pg';
 import { HttpError } from '../../auth/http-error';
+import { requirePatient } from '../../middleware/requireRole';
 import { requireAuth } from '../../auth/require-auth';
 import { todayInAppTimezone } from '../../shared/clock';
 import { reportHandler } from './reports.controller';
@@ -15,7 +16,7 @@ export function reportsRoutes(pool: Pool, jwtSecret: string, today = todayInAppT
     res.set('Cache-Control', 'no-store');
     next();
   });
-  router.use(requireAuth(pool, jwtSecret));
+  router.use(requireAuth(pool, jwtSecret), requirePatient);
   router.get('/daily', reportHandler(service, 'daily'));
   router.get('/month-to-date', reportHandler(service, 'month-to-date'));
   router.get('/previous-month', reportHandler(service, 'previous-month'));
