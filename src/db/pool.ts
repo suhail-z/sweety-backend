@@ -1,5 +1,7 @@
-import { Pool, type PoolClient } from 'pg';
+import { Pool, types, type PoolClient } from 'pg';
 import { databaseUrl } from '../config/env';
+
+types.setTypeParser(1082, value => value);
 
 export function createPool() {
   return new Pool({ connectionString: databaseUrl(), connectionTimeoutMillis: 5000 });

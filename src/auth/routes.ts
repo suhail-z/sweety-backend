@@ -3,9 +3,9 @@ import { json, Router, type CookieOptions, type Request, type Response } from 'e
 import type { Pool } from 'pg';
 import type { serverConfig } from '../config/env';
 import { HttpError } from './http-error';
+import { accessCookie } from './require-auth';
 import { createAuthService } from './service';
 
-const accessCookie = 'sweety_access';
 const refreshCookie = 'sweety_refresh';
 
 export function authRoutes(pool: Pool, config: ReturnType<typeof serverConfig>) {

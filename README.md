@@ -15,3 +15,26 @@ In development, the default `CORS_ORIGIN=http://127.0.0.1:3000` allows the UI at
 Start PostgreSQL and run the migrations before testing signup. If auth returns 503, check the API log for connection or schema errors.
 
 Each refresh token hash is retained with its session. Expired session rows can be deleted after expiry, which also deletes their token history.
+
+## Glucose readings API
+
+All routes use the signed-in user's access cookie (`sweety_access`) or an `Authorization: Bearer <token>` header. The API verifies that the access session is active and that its session version matches the user's current version.
+
+| Method | Path | Request and response |
+| --- | --- | --- |
+| POST | `/api/glucose-readings` | Send `readingDate`, `slot`, and `valueMgDl`. Returns the reading with status 201. |
+| GET | `/api/glucose-readings?date=YYYY-MM-DD` | Returns `{ data, meta: { count, availableSlots } }`. |
+| GET | `/api/glucose-readings?from=YYYY-MM-DD&to=YYYY-MM-DD&page=1&pageSize=10` | Lists readings in an inclusive range of up to 366 calendar days. Pages start at 1 and default to 10 readings. Set `pageSize=20` for 20 readings. |
+| GET | `/api/glucose-readings/:id` | Returns the reading. |
+| PATCH | `/api/glucose-readings/:id` | Send one or more of the POST fields. Returns the reading. |
+| DELETE | `/api/glucose-readings/:id` | Permanently deletes the reading and returns 204 with an empty body. |
+
+A reading contains `id`, `readingDate`, `slot`, `slotLabel`, `valueMgDl`, `createdAt`, and `updatedAt`. Errors use `{ error: { code, message, field? } }`. Malformed IDs, missing readings, and readings owned by another user all return 404. Repeating a successful delete returns 404.
+
+For POST and PATCH, send the browser's `Intl.DateTimeFormat().resolvedOptions().timeZone` in the `X-Client-Time-Zone` header so future-date validation uses the browser's calendar day. The API uses the current UTC date when the header is missing or invalid. Reading dates remain `YYYY-MM-DD` strings. List filters may include future dates. Lists sort by date and then by slot in this order: `MORNING_FASTING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, `AFTER_DINNER`.
+
+Glucose values must be integers between 40 and 600 mg/dL. Decimals such as 120.5 use the range validation message. Each day can contain one reading per slot, up to four readings. A single PATCH updates one reading, so two readings cannot swap slots in one request.
+
+Range responses return `{ data, meta: { count, page, pageSize, total, totalPages } }`. The `count` is the number of readings on the current page, and `total` is the number matching the date range. A page past the end returns an empty `data` array with the same totals.
+
+Set `TEST_DATABASE_URL` to a PostgreSQL test database and run `npm run test:readings`. The suite applies the existing migrations to a temporary schema and removes that schema after the run.
