@@ -157,3 +157,28 @@ Pass `?date=YYYY-MM-DD` to select a date. Missing or empty dates use today's dat
 Each response includes the period and a summary with count, highest, lowest, and average. The average is the mean of all readings in the period, rounded to one decimal place. Daily reports also list readings in slot order. Empty reports return 200 with `isEmpty: true`, a count of zero, and null summary values for highest, lowest, and average.
 
 Status metrics assume that values below 70 mg/dL are low, 70 through 180 mg/dL are in range, and values above 180 mg/dL are high. `timeInRangePct` is the percentage of recorded readings in range, rounded to one decimal place. Monthly reports include days logged, highest and lowest readings, slot averages, and a per-day summary. Tied extremes use the most recent date, then slot order. For empty periods, scalar and object metrics return null and lists return empty arrays.
+
+## Assumptions
+
+- The previous-month report is the whole month before the selected date's month. January rolls back to December of the previous year.
+- The daily, month-to-date and previous-month ranges include both the start and end dates.
+- Dates are `YYYY-MM-DD` strings. Reading dates are checked against the browser's time zone (`X-Client-Time-Zone` header). Reports use the server's `APP_TIMEZONE` (default UTC).
+- A future date is rejected for readings and for reports.
+- Glucose values must be whole numbers from 40 to 600 mg/dL. A decimal such as 120.5 gets the range message.
+- Each day allows one reading per slot and at most 4 readings. When a day is full, the "4 readings per day" message is shown instead of the duplicate-slot message.
+- A single edit changes one reading, so two readings cannot swap slots in one request.
+- Readings are permanently deleted.
+- Report averages are the mean of all readings in the period, rounded to 1 decimal.
+- Glucose status thresholds are placeholders for display, not medical advice: below 70 is low, 70 to 180 is in range, above 180 is high.
+- Signup requires name, email, mobile number, date of birth and password. Date of birth is an addition to the brief, so doctors can see a patient's age.
+- Mobile numbers without a country code are treated as India (+91) and stored in E.164 format.
+- Login accepts either email or mobile number.
+- API login and signup requests must come from the origin set in `CORS_ORIGIN`. Tools such as Postman or curl need an `Origin` header with that value.
+- Doctor accounts can only be created by the seed script. Public signup always creates a patient.
+- For this scope, every doctor can view every patient, read-only. This rule is in one place (`canDoctorAccessPatient`) so assigned-patient access can replace it later.
+
+## Notes: what I would add with more time
+
+1. **Abnormal reading alerts.** When a reading is too high or too low, the system sends an alert to the patient's assigned doctor so the patient gets medical support quickly. This needs patients to be assigned to doctors first.
+2. **Family members under one login.** A user can add other members and keep their glucose data in the same account. This helps when the patient is very old and a family member helps with the readings.
+3. **Mobile app.** A mobile app so users can add readings and view reports easily from their phone.
