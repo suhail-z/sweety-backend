@@ -1,6 +1,25 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createReportsService } = require('../dist/modules/reports/reports.service');
+const { calendarDate } = require('../dist/shared/clock');
+
+test('reports use the client calendar date across the UTC midnight boundary', async () => {
+  const now = new Date('2026-11-29T20:00:00Z');
+  const service = createReportsService({
+    async getSummary() {
+      return { summary: { count: 0 }, statusCounts: { low: 0, inRange: 0, high: 0 } };
+    },
+    async getDailyReadings() { return []; },
+  }, timeZone => calendarDate(timeZone, now));
+
+  const report = await service.getReport('user-a', 'daily', '2026-11-30', 'Asia/Kolkata');
+  assert.equal(report.selectedDate, '2026-11-30');
+  assert.equal((await service.getReport('user-a', 'daily')).selectedDate, '2026-11-29');
+  await assert.rejects(
+    service.getReport('user-a', 'daily', '2026-12-01', 'Asia/Kolkata'),
+    /Date cannot be in the future/,
+  );
+});
 
 test('daily calls both repository methods with the authenticated user and clock date', async () => {
   let finishSummary;

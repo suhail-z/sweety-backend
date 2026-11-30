@@ -170,9 +170,9 @@ Status metrics assume that values below 70 mg/dL are low, 70 through 180 mg/dL a
 - Readings are permanently deleted.
 - Report averages are the mean of all readings in the period, rounded to 1 decimal.
 - Glucose status thresholds are placeholders for display, not medical advice: below 70 is low, 70 to 180 is in range, above 180 is high.
-- Signup requires name, email, mobile number, date of birth and password. Date of birth is an addition to the brief, so doctors can see a patient's age.
-- Mobile numbers without a country code are treated as India (+91) and stored in E.164 format.
-- Login accepts either email or mobile number.
+- The brief asks for name, email and password at signup. I also require a **mobile number** and **date of birth**. Because the app has a doctor portal, doctors need a way to contact a patient, and a mobile number is the most direct one. Date of birth lets doctors see a patient's age. Email stays mandatory, as the brief requires, and remains a second way to identify and reach the user.
+- Login accepts either email or mobile number, so users can sign in with whichever they remember. This is a convenience for older users, who may find a phone number easier than an email address.
+- Mobile numbers without a country code are treated as India (+91) and stored in E.164 format. The mobile number is currently used for login and for the doctor's patient view. It is not used to send SMS yet, and the alert idea in the Notes section would build on it.
 - API login and signup requests must come from the origin set in `CORS_ORIGIN`. Tools such as Postman or curl need an `Origin` header with that value.
 - Doctor accounts can only be created by the seed script. Public signup always creates a patient.
 - For this scope, every doctor can view every patient, read-only. This rule is in one place (`canDoctorAccessPatient`) so assigned-patient access can replace it later.

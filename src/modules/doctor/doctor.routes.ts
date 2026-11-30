@@ -35,7 +35,7 @@ export function doctorRoutes(pool: Pool, jwtSecret: string, today = todayInAppTi
   for (const type of ['daily', 'month-to-date', 'previous-month'] as const) {
     router.get(`/patients/:patientId/reports/${type}`, async (req, res) => {
       const { date } = parseReportQuery(req.query);
-      res.json(await reports.getReport(req.params.patientId, type, date));
+      res.json(await reports.getReport(req.params.patientId, type, date, req.get('X-Client-Time-Zone')));
     });
   }
   return router;

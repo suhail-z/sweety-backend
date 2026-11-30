@@ -3,10 +3,10 @@ import type { createReportsRepository } from './reports.repository';
 import { resolveReportDate } from './reports.schemas';
 import type { ReportResponse, ReportType } from './reports.types';
 
-export function createReportsService(repository: ReturnType<typeof createReportsRepository>, today: () => string) {
+export function createReportsService(repository: ReturnType<typeof createReportsRepository>, today: (timeZone?: string) => string) {
   return {
-    async getReport(userId: string, type: ReportType, rawDate?: unknown): Promise<ReportResponse> {
-      const selectedDate = resolveReportDate(rawDate, today());
+    async getReport(userId: string, type: ReportType, rawDate?: unknown, timeZone?: string): Promise<ReportResponse> {
+      const selectedDate = resolveReportDate(rawDate, today(timeZone));
       const range = getReportRange(type, selectedDate);
       const [{ summary, statusCounts }, details] = await Promise.all([
         repository.getSummary(userId, range.from, range.to),

@@ -14,6 +14,6 @@ export function calendarDate(timeZone?: string, now = new Date()) {
   }
 }
 
-export function todayInAppTimezone() {
-  return calendarDate(process.env.APP_TIMEZONE || 'UTC');
+export function todayInAppTimezone(timeZone?: string) {
+  return calendarDate(timeZone || process.env.APP_TIMEZONE || 'UTC');
 }
