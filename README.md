@@ -1,5 +1,22 @@
 # Sweety backend
 
+Sweety is a blood glucose tracker. Patients record up to 4 readings a day and view daily, month-to-date and previous-month reports. Doctors can view patients, their readings and their reports. This repository is the Node.js, Express and PostgreSQL API.
+
+## Demo
+
+- **Screen recording:** [Watch the demo on Google Drive](https://drive.google.com/file/d/194Q7Wh0_AejdXKM96uB-odF8U6D1u6Hr/view?usp=sharing)
+- **Backend repository (this one):** https://github.com/suhail-z/sweety-backend
+- **Frontend repository:** https://github.com/suhail-z/sweety-ui
+- **Quick start:** `docker compose up --build --wait`, then `docker compose exec server node dist/seed/seed.js`, and open http://localhost:3000. Full steps are in [Run with Docker](#run-with-docker).
+- **Demo logins (after seeding):** doctor `suhail@hospital.com` / `Doctor@123`, patient `patient01@example.com` / `Patient@123`.
+
+What the video shows:
+
+- Sign up and log in
+- Adding, editing and deleting readings, including validation errors
+- Daily, month-to-date and previous-month reports with the trend chart
+- The doctor view: the patient list and a patient's details, readings and reports
+
 ## Run locally
 
 Install Node.js 20 or newer. For local development, check out this repository and the UI repository side by side as `sweety-backend` and `sweety-ui`. Commands use PowerShell. [Sweety UI repository](https://github.com/suhail-z/sweety-ui/tree/raj_workings)
@@ -164,7 +181,7 @@ The three read-only endpoints use the same access cookie or bearer token as the 
 | GET | `/api/reports/month-to-date` | The first day of the selected month through the selected date |
 | GET | `/api/reports/previous-month` | The full month before the selected date's month. January rolls back to December of the previous year. |
 
-Pass `?date=YYYY-MM-DD` to select a date. Missing or empty dates use today's date in `APP_TIMEZONE`, which defaults to UTC. The same timezone determines whether a selected date is in the future. Future dates, dates before 2000-01-01, invalid dates, and unknown query parameters return 400.
+Pass `?date=YYYY-MM-DD` to select a date. Missing or empty dates use today's date in the time zone supplied by `X-Client-Time-Zone`. If the header is missing, the API uses `APP_TIMEZONE` (default UTC). An invalid time zone falls back to UTC. The same timezone determines whether a selected date is in the future. Future dates, dates before 2000-01-01, invalid dates, and unknown query parameters return 400.
 
 Each response includes the period and a summary with count, highest, lowest, and average. The average is the mean of all readings in the period, rounded to one decimal place. Daily reports also list readings in slot order. Empty reports return 200 with `isEmpty: true`, a count of zero, and null summary values for highest, lowest, and average.
 
@@ -174,7 +191,7 @@ Status metrics assume that values below 70 mg/dL are low, 70 through 180 mg/dL a
 
 - The previous-month report is the whole month before the selected date's month. January rolls back to December of the previous year.
 - The daily, month-to-date and previous-month ranges include both the start and end dates.
-- Dates are `YYYY-MM-DD` strings. Reading dates are checked against the browser's time zone (`X-Client-Time-Zone` header). Reports use the server's `APP_TIMEZONE` (default UTC).
+- Dates are `YYYY-MM-DD` strings. Reading dates are checked against the browser's time zone (`X-Client-Time-Zone` header). Reports use the same header, with the server's `APP_TIMEZONE` as the default when the header is absent.
 - A future date is rejected for readings and for reports.
 - Glucose values must be whole numbers from 40 to 600 mg/dL. A decimal such as 120.5 gets the range message.
 - Each day allows one reading per slot and at most 4 readings. When a day is full, the "4 readings per day" message is shown instead of the duplicate-slot message.
