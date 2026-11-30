@@ -96,11 +96,23 @@ Each refresh token hash is retained with its session. Expired session rows can b
 
 Create a dedicated PostgreSQL test database. For the local PostgreSQL setup above, run `CREATE DATABASE sweety_test OWNER sweety;` as a PostgreSQL administrator. Set `TEST_DATABASE_URL` in the backend's `.env` or shell to that database. The test user needs permission to create schemas. The integration suites apply migrations to temporary schemas and remove those schemas afterward.
 
-For the default Compose database, run `docker compose exec db createdb -U sweety sweety_test` once and set `TEST_DATABASE_URL=postgresql://sweety:sweety_pass@127.0.0.1:5432/sweety_test` in the backend's `.env`.
+For the default Compose database, start PostgreSQL with `docker compose up -d db`, run `docker compose exec db createdb -U sweety sweety_test` once, and set `TEST_DATABASE_URL=postgresql://sweety:sweety_pass@127.0.0.1:5432/sweety_test` in the backend's `.env`.
 
-```sh
+From `sweety-backend`, after installing dependencies with `npm ci`, run the full suite. This command builds the backend and loads `.env`. The tests start their own API instances.
+
+```powershell
 npm test
 ```
+
+To run a single test file, build first and pass the file path to Node's test runner. The examples run one unit test file and one integration test file. Only the integration tests require `TEST_DATABASE_URL`.
+
+```powershell
+npm run build
+node --require dotenv/config --test tests/age.test.cjs
+node --require dotenv/config --test tests/doctor.api.test.cjs
+```
+
+You can also run `npm run test:readings`, `npm run test:reports`, or `npm run test:doctor`. Set `TEST_DATABASE_URL` in your shell for these scripts because they do not load `.env`.
 
 ## Doctor access and demo data
 
@@ -175,7 +187,7 @@ Status metrics assume that values below 70 mg/dL are low, 70 through 180 mg/dL a
 - Mobile numbers without a country code are treated as India (+91) and stored in E.164 format. The mobile number is currently used for login and for the doctor's patient view. It is not used to send SMS yet, and the alert idea in the Notes section would build on it.
 - API login and signup requests must come from the origin set in `CORS_ORIGIN`. Tools such as Postman or curl need an `Origin` header with that value.
 - Doctor accounts can only be created by the seed script. Public signup always creates a patient.
-- For this scope, every doctor can view every patient, read-only. This rule is in one place (`canDoctorAccessPatient`) so assigned-patient access can replace it later.
+- **Doctor–patient assignment.** Today every doctor sees every patient. In a real system an admin (or the patient) would assign each patient to a doctor, and doctors would see only their own patients. The proposed abnormal-reading alerts would also need this, so they reach the right doctor.
 
 ## Notes: what I would add with more time
 
